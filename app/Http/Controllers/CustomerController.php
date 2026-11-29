@@ -17,27 +17,32 @@ class CustomerController extends Controller
 
             $customersQuery = Customer::with('employee:id,name')
                 ->withSum('invoices as total_purchases', 'grand_total')
-                ->withSum('payments as total_payments', 'amount');
+                ->withSum(['payments as total_payments' => function ($q) {
+                    $q->where('status', 'approved');
+                }], 'amount')
+                ->withSum(['payments as pending_payments' => function ($q) {
+                    $q->where('status', 'pending');
+                }], 'amount');
 
             if ($user->employee->designation->slug == 'admin') {
-                // Admin সব customer দেখবে
+                // Admin sees all customers
                 $customers = $customersQuery->get();
             } elseif ($user->employee->designation->slug == 'officer') {
-                // Officer শুধু নিজের customer
+                // Officer sees own customers
                 $customers = $customersQuery->where('employee_id', $user->employee->id)->get();
 
             } elseif ($user->employee->designation->slug == 'manager') {
-                // Manager এর under থাকা officer এর customer
+                // Manager sees customers of officers under them
                 $officerIds = Relation::where('relation_id', $user->employee->id)->pluck('employee_id');
                 $customers = $customersQuery->whereIn('employee_id', $officerIds)->get();
             } elseif ($user->employee->designation->slug == 'rsm') {
-                // RS এর under থাকা manager + তাদের officer এর customer
+                // RSM sees customers of managers and their officers
                 $managerIds = Relation::where('relation_id', $user->employee->id)->pluck('employee_id');
                 $officerIds = Relation::whereIn('relation_id', $managerIds)->pluck('employee_id');
                 $allEmployeeIds = $managerIds->merge($officerIds);
                 $customers = $customersQuery->whereIn('employee_id', $allEmployeeIds)->get();
             } else {
-                // অন্য কেউ দেখবে না
+                // Others cannot see customers
                 $customers = collect();
             }
 
@@ -67,7 +72,12 @@ class CustomerController extends Controller
         try {
             $customers = Customer::with('employee:id,name')
                 ->withSum('invoices as total_purchases', 'grand_total')
-                ->withSum('payments as total_payments', 'amount')
+                ->withSum(['payments as total_payments' => function ($q) {
+                    $q->where('status', 'approved');
+                }], 'amount')
+                ->withSum(['payments as pending_payments' => function ($q) {
+                    $q->where('status', 'pending');
+                }], 'amount')
                 ->where('employee_id', $id)
                 ->get();
 

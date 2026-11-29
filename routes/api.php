@@ -164,6 +164,10 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // payment
     Route::get('payments', [PaymentController::class, 'index'])->name('payment.index');
+    Route::get('payments/pending', [PaymentController::class, 'pendingPayments'])->name('payment.pending');
+    Route::get('payments/pending-count', [PaymentController::class, 'pendingCount'])->name('payment.pendingCount');
+    Route::post('payments/{id}/approve', [PaymentController::class, 'approve'])->name('payment.approve');
+    Route::post('payments/{id}/reject', [PaymentController::class, 'reject'])->name('payment.reject');
     Route::get('paymentShow/{id}', [PaymentController::class, 'show'])->name('payment.show');
     Route::get('custPaymentHistory/{custId}', [PaymentController::class, 'custPaymentHistory'])->name('payment.custPaymentHistory');
     Route::get('supplierPaymentHistory/{supplierId}', [PaymentController::class, 'supplierPaymentHistory'])->name('payment.supplierPaymentHistory');

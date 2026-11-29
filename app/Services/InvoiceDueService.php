@@ -23,7 +23,7 @@ class InvoiceDueService
         }
 
         $oldDue = (float)($customer->old_due ?? 0);
-        $totalPayments = (float)Payment::where('cust_id', $customerId)->sum('amount');
+        $totalPayments = (float)Payment::where('cust_id', $customerId)->where('status', 'approved')->sum('amount');
 
         // Remaining payments after covering old_due
         $remPayment = max(0, $totalPayments - $oldDue);
@@ -71,7 +71,7 @@ class InvoiceDueService
         try {
             foreach ($customers as $index => $customer) {
                 $oldDue = (float)($customer->old_due ?? 0);
-                $totalPayments = (float)Payment::where('cust_id', $customer->id)->sum('amount');
+                $totalPayments = (float)Payment::where('cust_id', $customer->id)->where('status', 'approved')->sum('amount');
                 $remPayment = max(0, $totalPayments - $oldDue);
 
                 foreach ($customer->invoices as $invoice) {

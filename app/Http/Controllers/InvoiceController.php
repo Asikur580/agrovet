@@ -303,7 +303,7 @@ class InvoiceController extends Controller
             $totalCreditPurchase = Invoice::where('employee_id', $employee->id)
                 ->where('sale_type', 'credit')
                 ->sum('grand_total');
-            $totalPayment = Payment::where('employee_id', $employee->id)->sum('amount');
+            $totalPayment = Payment::where('employee_id', $employee->id)->where('status', 'approved')->sum('amount');
             $creditUseFromInvoices = $totalCreditPurchase - $totalPayment;
 
             // Pending credit orders still hold credit, except the order that is being invoiced now.
@@ -352,7 +352,7 @@ class InvoiceController extends Controller
             $custTotalPurchase = Invoice::where('cust_id', $customer->id)
                 ->where('sale_type', 'credit')
                 ->sum('grand_total');
-            $custTotalPayment = Payment::where('cust_id', $customer->id)->sum('amount');
+            $custTotalPayment = Payment::where('cust_id', $customer->id)->where('status', 'approved')->sum('amount');
 
             $custPendingOrderAmount = $this->pendingCreditOrderAmount(
                 Order::where('cust_id', $customer->id),
@@ -583,7 +583,7 @@ class InvoiceController extends Controller
                 ->where('sale_type', 'credit')
                 ->where('id', '!=', $Id) // Exclude current invoice
                 ->sum('grand_total');
-            $totalPayment = Payment::where('employee_id', $employee->id)->sum('amount');
+            $totalPayment = Payment::where('employee_id', $employee->id)->where('status', 'approved')->sum('amount');
             $creditUseFromInvoices = $totalCreditPurchase - $totalPayment;
 
             $totalOrderAmount = $this->pendingCreditOrderAmount(
@@ -630,7 +630,7 @@ class InvoiceController extends Controller
                 ->where('sale_type', 'credit')
                 ->where('id', '!=', $Id) // Exclude current invoice
                 ->sum('grand_total');
-            $custTotalPayment = Payment::where('cust_id', $customer->id)->sum('amount');
+            $custTotalPayment = Payment::where('cust_id', $customer->id)->where('status', 'approved')->sum('amount');
 
             $custPendingOrderAmount = $this->pendingCreditOrderAmount(
                 Order::where('cust_id', $customer->id)

@@ -175,9 +175,15 @@ class ReportController extends Controller
         // 1. Total Purchases (Total amount spent by the customer)
         $totalPurchases = $customerInvoices->sum('grand_total'); // Sum of grand_total from the invoices
 
-        // 2. Total Payments Made by the customer
+        // 2. Total Payments Made by the customer (Approved only)
         $totalPayments = Payment::where('cust_id', $id)
-            ->sum('amount'); // Total payments made by the customer
+            ->where('status', 'approved')
+            ->sum('amount');
+
+        // 3. Pending Payments awaiting approval
+        $pendingPayments = Payment::where('cust_id', $id)
+            ->where('status', 'pending')
+            ->sum('amount');
 
         $oldDue = $customerDetails->old_due;
 
@@ -190,6 +196,7 @@ class ReportController extends Controller
                 'customer_invoices' => $customerInvoices,
                 'total_purchases' => number_format($totalPurchases, 2, '.', ''),
                 'total_payments' => number_format($totalPayments, 2, '.', ''),
+                'pending_payments' => number_format($pendingPayments, 2, '.', ''),
                 'total_due' => number_format($totalPurchases - $totalPayments + $oldDue, 2, '.', '')
             ]
         ]);
@@ -1693,7 +1700,8 @@ class ReportController extends Controller
 
             $query = Employee::select('employees.id', 'employees.employee_id', 'employees.name')
                 ->join('payments', 'employees.id', '=', 'payments.employee_id')
-                ->whereNotNull('payments.cust_id') // Assuming we only care about customer payments collected by employees
+                ->whereNotNull('payments.cust_id') // Customer payments collected by employees
+                ->where('payments.status', 'approved')
                 ->selectRaw('SUM(payments.amount) as total_amount')
                 ->groupBy('employees.id', 'employees.employee_id', 'employees.name');
 
