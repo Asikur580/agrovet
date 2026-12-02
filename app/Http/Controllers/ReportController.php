@@ -2356,6 +2356,37 @@ class ReportController extends Controller
     }
 
     /**
+     * Expand an employee ID to include subordinate team IDs when the employee is a manager or RSM.
+     */
+    private function expandEmployeeHierarchyIds(int $employeeId, ?string $designationSlug = null)
+    {
+        if ($designationSlug === null) {
+            $target = Employee::with('designation:id,slug')->find($employeeId);
+            if (!$target) {
+                return collect([$employeeId]);
+            }
+            $designationSlug = $target->designation->slug ?? null;
+        }
+
+        if ($designationSlug === 'manager') {
+            $officerIds = Relation::where('relation_id', $employeeId)->pluck('employee_id');
+
+            return $officerIds->push($employeeId)->map(fn ($id) => (int) $id)->unique()->values();
+        }
+
+        if ($designationSlug === 'rsm') {
+            $managerIds = Relation::where('relation_id', $employeeId)->pluck('employee_id');
+            $officerIds = $managerIds->isNotEmpty()
+                ? Relation::whereIn('relation_id', $managerIds)->pluck('employee_id')
+                : collect();
+
+            return $managerIds->merge($officerIds)->push($employeeId)->map(fn ($id) => (int) $id)->unique()->values();
+        }
+
+        return collect([$employeeId]);
+    }
+
+    /**
      * Resolve employee IDs visible to the authenticated user based on designation hierarchy.
      */
     private function resolveScopedEmployeeIds($user, $filterEmployeeId = null): array
@@ -2366,7 +2397,11 @@ class ReportController extends Controller
 
         if (in_array($designation, ['admin', 'super_admin', 'developer'], true)) {
             if ($filterEmployeeId) {
-                return ['restricted' => true, 'denied' => false, 'ids' => collect([(int) $filterEmployeeId])];
+                return [
+                    'restricted' => true,
+                    'denied' => false,
+                    'ids' => $this->expandEmployeeHierarchyIds((int) $filterEmployeeId),
+                ];
             }
 
             return ['restricted' => false, 'denied' => false, 'ids' => collect()];
@@ -2380,13 +2415,8 @@ class ReportController extends Controller
 
         if ($designation === 'officer') {
             $allowed = collect([$ownEmployeeId]);
-        } elseif ($designation === 'manager') {
-            $officerIds = Relation::where('relation_id', $ownEmployeeId)->pluck('employee_id');
-            $allowed = $officerIds->push($ownEmployeeId)->map(fn ($id) => (int) $id)->unique()->values();
-        } elseif ($designation === 'rsm') {
-            $managerIds = Relation::where('relation_id', $ownEmployeeId)->pluck('employee_id');
-            $officerIds = Relation::whereIn('relation_id', $managerIds)->pluck('employee_id');
-            $allowed = $managerIds->merge($officerIds)->push($ownEmployeeId)->map(fn ($id) => (int) $id)->unique()->values();
+        } elseif (in_array($designation, ['manager', 'rsm'], true)) {
+            $allowed = $this->expandEmployeeHierarchyIds($ownEmployeeId, $designation);
         } else {
             return ['restricted' => true, 'denied' => true, 'ids' => collect()];
         }
@@ -2397,7 +2427,9 @@ class ReportController extends Controller
                 return ['restricted' => true, 'denied' => true, 'ids' => collect()];
             }
 
-            return ['restricted' => true, 'denied' => false, 'ids' => collect([$targetId])];
+            $expanded = $this->expandEmployeeHierarchyIds($targetId)->intersect($allowed)->values();
+
+            return ['restricted' => true, 'denied' => false, 'ids' => $expanded];
         }
 
         return ['restricted' => true, 'denied' => false, 'ids' => $allowed];

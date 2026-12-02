@@ -176,6 +176,84 @@ class EmployeeSalesSummaryTest extends TestCase
         $this->assertEquals(1200.0, $ownDrilldown->json('data.invoices.0.grand_total'));
     }
 
+    public function test_filtering_by_manager_or_rsm_aggregates_subordinate_team_sales(): void
+    {
+        $today = Carbon::today()->format('Y-m-d');
+
+        $adminEmp = $this->createEmployee($this->adminDesigId, 'Admin');
+        $adminUser = $this->createUser($adminEmp);
+
+        $rsm = $this->createEmployee($this->rsmDesigId, 'RSM 1');
+        $rsmUser = $this->createUser($rsm);
+
+        $managerA = $this->createEmployee($this->managerDesigId, 'Manager A');
+        $managerB = $this->createEmployee($this->managerDesigId, 'Manager B');
+        $otherRsm = $this->createEmployee($this->rsmDesigId, 'Other RSM');
+
+        $officerA1 = $this->createEmployee($this->officerDesigId, 'Officer A1');
+        $officerB1 = $this->createEmployee($this->officerDesigId, 'Officer B1');
+        $otherOfficer = $this->createEmployee($this->officerDesigId, 'Other Officer');
+
+        DB::table('relations')->insert([
+            ['employee_id' => $managerA, 'relation_id' => $rsm, 'created_by' => $adminUser->id],
+            ['employee_id' => $managerB, 'relation_id' => $rsm, 'created_by' => $adminUser->id],
+            ['employee_id' => $officerA1, 'relation_id' => $managerA, 'created_by' => $adminUser->id],
+            ['employee_id' => $officerB1, 'relation_id' => $managerB, 'created_by' => $adminUser->id],
+            ['employee_id' => $otherOfficer, 'relation_id' => $otherRsm, 'created_by' => $adminUser->id],
+        ]);
+
+        $custA1 = $this->createCustomer($officerA1);
+        $custB1 = $this->createCustomer($officerB1);
+        $custOther = $this->createCustomer($otherOfficer);
+
+        $this->createInvoice($custA1, $officerA1, 1500, 'cash', $today);
+        $this->createInvoice($custB1, $officerB1, 2500, 'credit', $today);
+        $this->createInvoice($custOther, $otherOfficer, 9000, 'cash', $today);
+
+        // Admin filtering by Manager A sees Manager A's team sales (1500)
+        Sanctum::actingAs($adminUser);
+        $mgrFilterRes = $this->getJson("/api/employee-sales-summary?employee_id={$managerA}&include_invoices=1");
+        $mgrFilterRes->assertOk()->assertJson([
+            'status' => true,
+            'data' => [
+                'summary' => [
+                    'total_sales' => 1500.0,
+                    'cash_sales' => 1500.0,
+                    'credit_sales' => 0.0,
+                    'total_invoices' => 1,
+                ],
+            ],
+        ]);
+        $this->assertCount(1, $mgrFilterRes->json('data.invoices'));
+
+        // Admin filtering by RSM sees all Managers & Officers under that RSM (1500 + 2500 = 4000)
+        $rsmFilterRes = $this->getJson("/api/employee-sales-summary?employee_id={$rsm}&include_invoices=1");
+        $rsmFilterRes->assertOk()->assertJson([
+            'status' => true,
+            'data' => [
+                'summary' => [
+                    'total_sales' => 4000.0,
+                    'cash_sales' => 1500.0,
+                    'credit_sales' => 2500.0,
+                    'total_invoices' => 2,
+                    'active_selling_employees' => 2,
+                ],
+            ],
+        ]);
+        $this->assertCount(2, $rsmFilterRes->json('data.invoices'));
+
+        // RSM filtering by Manager B sees Manager B's team (2500), and cannot view Other RSM
+        Sanctum::actingAs($rsmUser);
+        $rsmSubMgrRes = $this->getJson("/api/employee-sales-summary?employee_id={$managerB}");
+        $rsmSubMgrRes->assertOk();
+        $this->assertEquals(2500.0, $rsmSubMgrRes->json('data.summary.total_sales'));
+
+        $deniedRes = $this->getJson("/api/employee-sales-summary?employee_id={$otherRsm}");
+        $deniedRes->assertOk();
+        $this->assertEquals(0.0, $deniedRes->json('data.summary.total_sales'));
+        $this->assertEmpty($deniedRes->json('data.employees'));
+    }
+
     private function createEmployee(int $designationId, string $name, string $status = 'active'): int
     {
         $n = ++$this->sequence;
